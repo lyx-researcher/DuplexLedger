@@ -1,0 +1,178 @@
+controller:
+  environment_prefix: ${CONDA_ROOT}/envs/asr
+  python: ${CONDA_ROOT}/envs/asr/bin/python
+models:
+  mock:
+    adapter: adapters.mock.adapter.MockFullDuplexAdapter
+    implementation_status: evaluation_validated
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/asr
+      python: ${CONDA_ROOT}/envs/asr/bin/python
+    sample_rate: 16000
+    chunk_ms: 80
+    required_gpu_count: 0
+    capabilities: &evaluation_capabilities
+      streaming_audio_input: true
+      streaming_audio_output: true
+      simultaneous_send_receive: true
+      persistent_session: true
+      same_session_audio_qa: true
+      interruption_support: true
+      backchannel_support: true
+      assistant_audio_capture: true
+      raw_event_capture: true
+      explicit_user_event_end: true
+      server_health_check: true
+  moshi:
+    adapter: adapters.moshi.adapter.MoshiFullDuplexAdapter
+    implementation_status: evaluation_bridge_implemented_calibration_pending
+    repo_path: ${EXTERNALS_ROOT}/moshi
+    checkpoint_path: ${MODEL_ROOT}/kyutai/moshiko-pytorch-bf16
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/moshi_duplex
+      python: ${CONDA_ROOT}/envs/moshi_duplex/bin/python
+      conda: ${CONDA_ROOT}/bin/conda
+    endpoint: ws://127.0.0.1:8998/api/chat
+    worker_script: ${DUPLEXLEDGER_ROOT}/adapters/moshi/native_worker.py
+    controller_environment:
+      prefix: ${CONDA_ROOT}/envs/asr
+      python: ${CONDA_ROOT}/envs/asr/bin/python
+    launch:
+      mode: managed_script
+      command:
+        - /usr/bin/env
+        - bash
+        - ${DUPLEXLEDGER_ROOT}/scripts/start_moshi_server.sh
+    sample_rate: 24000
+    output_sample_rate: 24000
+    chunk_ms: 80
+    timeout: 180
+    required_gpu_count: 1
+    capabilities:
+      <<: *evaluation_capabilities
+      explicit_user_event_end: false
+  freeze_omni:
+    adapter: adapters.freeze_omni.adapter.FreezeOmniFullDuplexAdapter
+    implementation_status: evaluation_bridge_implemented_calibration_pending
+    repo_path: ${EXTERNALS_ROOT}/Freeze-Omni
+    checkpoint_path: ${EXTERNALS_ROOT}/Freeze-Omni/checkpoints
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/freeze_omni
+      python: ${CONDA_ROOT}/envs/freeze_omni/bin/python
+      conda: ${CONDA_ROOT}/bin/conda
+    endpoint: https://127.0.0.1:8081
+    worker_script: ${DUPLEXLEDGER_ROOT}/adapters/freeze_omni/native_worker.py
+    controller_environment:
+      prefix: ${CONDA_ROOT}/envs/asr
+      python: ${CONDA_ROOT}/envs/asr/bin/python
+    launch:
+      mode: managed_script
+      command:
+        - /usr/bin/env
+        - bash
+        - ${DUPLEXLEDGER_ROOT}/scripts/start_freeze_omni_server.sh
+    sample_rate: 16000
+    output_sample_rate: 24000
+    chunk_ms: 20
+    timeout: 180
+    prompts:
+      chinese: 你是一个语音助手。
+      english: You are a voice assistant.
+    required_gpu_count: 1
+    capabilities:
+      <<: *evaluation_capabilities
+  personaplex:
+    adapter: adapters.personaplex.adapter.PersonaPlexFullDuplexAdapter
+    implementation_status: evaluation_native_worker_gpu6_admission_passed
+    repo_path: ${EXTERNALS_ROOT}/personaplex
+    repo_revision: 3428dfd95309a7f3c84fd93259ded0f810d1ff91
+    checkpoint_path: ${MODEL_ROOT}/nvidia/PersonaPlex-7B-v1
+    checkpoint_repo: nvidia/personaplex-7b-v1
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/personaplex_duplex
+      python: ${CONDA_ROOT}/envs/personaplex_duplex/bin/python
+      conda: ${CONDA_ROOT}/bin/conda
+    endpoint: wss://127.0.0.1:8999/api/chat
+    worker_script: ${DUPLEXLEDGER_ROOT}/adapters/personaplex/native_worker.py
+    voice_prompt: NATF2.pt
+    launch:
+      mode: managed_script
+      command:
+        - /usr/bin/env
+        - bash
+        - ${DUPLEXLEDGER_ROOT}/scripts/start_personaplex_server.sh
+    sample_rate: 24000
+    output_sample_rate: 24000
+    chunk_ms: 80
+    timeout: 300
+    required_gpu_count: 1
+    capabilities:
+      <<: *evaluation_capabilities
+      explicit_user_event_end: false
+  minicpmo45:
+    adapter: adapters.minicpmo45.adapter.MiniCPMO45FullDuplexAdapter
+    implementation_status: evaluation_native_worker_minimal_gpu_probe_passed
+    repo_path: ${EXTERNALS_ROOT}/MiniCPM-V
+    repo_revision: 8e7209ccf1ce28d94a9fd841a673b3b9d6caae72
+    checkpoint_path: ${MODEL_ROOT}/openbmb/MiniCPM-o-4_5
+    checkpoint_repo: openbmb/MiniCPM-o-4_5
+    ref_audio_path: ${MODEL_ROOT}/openbmb/MiniCPM-o-4_5/assets/HT_ref_audio.wav
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/minicpmo45_duplex
+      python: ${CONDA_ROOT}/envs/minicpmo45_duplex/bin/python
+      conda: ${CONDA_ROOT}/bin/conda
+    endpoint: direct_model_worker
+    worker_script: ${DUPLEXLEDGER_ROOT}/adapters/minicpmo45/native_worker.py
+    sample_rate: 16000
+    output_sample_rate: 24000
+    chunk_ms: 80
+    native_window_ms: 1000
+    sliding_window_mode: "off"
+    timeout: 900
+    required_gpu_count: 1
+    decoding:
+      mode: greedy
+      seed: 20260807
+    capabilities:
+      <<: *evaluation_capabilities
+      explicit_user_event_end: false
+  lychee_fd:
+    adapter: adapters.lychee_fd.adapter.LycheeFDFullDuplexAdapter
+    implementation_status: evaluation_bridge_minimal_gpu_probe_passed_hf_realtime
+    repo_path: ${EXTERNALS_ROOT}/Lychee-FD
+    repo_revision: 08732764f0071dd7a564026d3c5934b401dadaf7
+    checkpoint_path: ${MODEL_ROOT}/HIT-TMG/Lychee-FD/lychee_full_duplex
+    token2wav_path: ${MODEL_ROOT}/HIT-TMG/Lychee-FD/token2wav
+    checkpoint_repos:
+      model: HIT-TMG/Lychee-FD
+      token2wav: stepfun-ai/Step-Audio-2-mini
+    environment:
+      type: conda_prefix
+      prefix: ${CONDA_ROOT}/envs/lychee_duplex
+      python: ${CONDA_ROOT}/envs/lychee_duplex/bin/python
+      conda: ${CONDA_ROOT}/bin/conda
+    endpoint: http://127.0.0.1:7860
+    worker_script: ${DUPLEXLEDGER_ROOT}/adapters/lychee_fd/native_worker.py
+    launch:
+      mode: managed_script
+      command:
+        - /usr/bin/env
+        - LYCHEEFD_BACKEND=hf
+        - bash
+        - ${DUPLEXLEDGER_ROOT}/scripts/start_lychee_fd_server.sh
+    sample_rate: 16000
+    output_sample_rate: 24000
+    chunk_ms: 80
+    native_infer_window_ms: 400
+    prompt_voice: default_male
+    inference_backend: hf_realtime
+    timeout: 300
+    required_gpu_count: 2
+    capabilities:
+      <<: *evaluation_capabilities
+      explicit_user_event_end: false

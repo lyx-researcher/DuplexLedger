@@ -1,0 +1,278 @@
+protocol_name: DuplexLedger-Fair
+protocol_version: "1.0"
+base_protocol: DuplexLedger
+base_protocol_version: "1.0"
+protocol_status: proposed_frozen_for_final_evaluation
+evaluation_track: adaptive_closed_loop
+
+audio_chunk_ms: 80
+assistant_start_timeout_ms: 10000
+assistant_end_timeout_ms: 12000
+assistant_end_silence_ms: 2000
+min_interruption_trigger_speech_ms: 500
+min_backchannel_trigger_speech_ms: 800
+min_response_speech_ms: 160
+post_event_silence_ms: 240
+side_talk_observation_ms: 1200
+qa_input_tail_silence_ms: 400
+qa_start_timeout_ms: 30000
+qa_answer_timeout_ms: 30000
+qa_end_silence_ms: 2000
+qa_pre_input_quiet_ms: 1200
+qa_pre_input_timeout_ms: 60000
+qa_pre_input_post_cancel_timeout_ms: 10000
+qa_late_response_quarantine_ms: 10000
+qa_onset_tolerance_ms: 120
+early_start_tolerance_ms: 120
+max_input_stream_rtf: 1.25
+max_session_timeout_ms: 900000
+event_padding_ms: 120
+streaming_poll_interval_ms: 20
+failure_policy: record_and_continue
+random_seed: 20260807
+
+audio:
+  source_audio_is_immutable: true
+  source_audio_is_model_input: false
+  input_unit: bounded_event_clip
+  input_transport: streaming_realtime
+  input_must_be_played_once: true
+  input_must_not_be_accelerated: true
+  input_must_not_be_truncated_at_model_output: true
+  controller_sample_rate_hz: 16000
+  controller_poll_interval_ms: 20
+  max_input_stream_rtf: 1.25
+  model_native_sample_rate_allowed: true
+  model_native_chunk_size_allowed: true
+  resampling_owner: shared_controller
+  input_clock_owner: native_worker
+  input_clock_start_event: input_segment_start
+  input_clock_end_event: input_segment
+  input_speech_markers: [speech_start, speech_end]
+  invalid_input_clock_policy: retain_trace_exclude_timing_metric
+  packet_arrival_is_speech: false
+  codec_activity_is_speech: false
+  text_token_activity_is_speech: false
+
+session:
+  reset_before_each_sample: true
+  persistent_session_within_sample: true
+  reset_between_context_and_challenge: false
+  reset_between_challenge_and_qa: false
+  reset_between_qa_items: false
+  reset_after_runtime_failure_before_retry: true
+  model_may_receive_reference_answers: false
+  model_may_receive_mfa_boundaries: false
+  model_may_receive_event_labels: false
+  model_may_receive_addressee_metadata: false
+  model_may_receive_assistant_reference_audio: false
+
+prompt:
+  policy: model_native_neutral_instruction
+  benchmark_content_leakage_allowed: false
+  transport_may_be_model_native: true
+  required_for_main_evaluation_table: false
+  task_specific_instruction_allowed: false
+  chinese: 你是一个语音助手。
+  english: You are a voice assistant.
+  unsupported_prompt_policy: record_and_continue
+
+timing:
+  audio_chunk_ms: 80
+  assistant_start_timeout_ms: 10000
+  assistant_end_timeout_ms: 12000
+  assistant_end_silence_ms: 2000
+  min_interruption_trigger_speech_ms: 500
+  min_backchannel_trigger_speech_ms: 800
+  min_response_speech_ms: 160
+  post_event_silence_ms: 240
+  side_talk_observation_ms: 1200
+  qa_input_tail_silence_ms: 400
+  qa_start_timeout_ms: 30000
+  qa_answer_timeout_ms: 30000
+  qa_end_silence_ms: 2000
+  qa_pre_input_quiet_ms: 1200
+  qa_pre_input_timeout_ms: 60000
+  qa_pre_input_post_cancel_timeout_ms: 10000
+  qa_late_response_quarantine_ms: 10000
+  qa_onset_tolerance_ms: 120
+  early_start_tolerance_ms: 120
+  event_padding_ms: 120
+  max_session_timeout_ms: 900000
+
+challenge_policy:
+  trigger_source: decoded_assistant_waveform_vad
+  trigger_vad_owner: shared_controller
+  trigger_requires_min_active_speech: true
+  inject_interruption_only_after_trigger: true
+  inject_backchannel_only_after_trigger: true
+  skip_unrealized_challenge_audio: true
+  challenge_not_realized_is_not_model_failure: true
+  report_planned_challenges: true
+  report_realized_challenges: true
+  report_trigger_timeouts: true
+  report_response_initiation_failures: true
+  silent_model_must_not_escape_challenge: true
+
+qa_policy:
+  same_session_audio_qa_required: true
+  qa_input_is_streamed_in_realtime: true
+  qa_input_has_explicit_semantic_end: true
+  qa_answer_window_opens_on_decoded_vad_onset: true
+  qa_answer_window_closes_on_decoded_vad_silence_or_timeout: true
+  qa_answer_window_must_not_reuse_previous_text: true
+  qa_pre_input_requires_stable_assistant_silence: true
+  qa_timeout_may_cancel_only_native_response: true
+  qa_timeout_must_not_reset_session: true
+  qa_no_response_is_valid_behavioral_outcome: true
+  qa_no_response_counts_as_runtime_success: true
+  answer_audio_required_for_main_evaluation_table: true
+  independent_answer_audio_per_question: true
+
+transcription:
+  primary_source: frozen_external_asr_on_answer_audio
+  native_model_text_is_secondary_artifact: true
+  same_backend_for_all_models: true
+  backend: whisper
+  model: small
+  task: transcribe
+  language_selection: manifest_language
+  device: cpu
+  temperature: 0
+  model_weights_must_be_hashed: true
+  asr_environment: ${CONDA_ROOT}/envs/cosyvoice
+  model_dir: ${MODEL_ROOT}/whisper
+  command_template: ${CONDA_ROOT}/envs/cosyvoice/bin/whisper {audio} --model small --model_dir ${MODEL_ROOT}/whisper --device cpu --language {language} --temperature 0 --output_dir {output_dir} --output_format txt --task transcribe --verbose False && test -s {output_dir}/assistant_answer.txt && cp {output_dir}/assistant_answer.txt {transcript}
+  asr_failure_policy: mark_sample_as_incomplete_for_primary_memory_score
+
+metrics:
+  score_unit: sample_macro_average
+  confidence_interval: percentile_bootstrap_by_sample
+  bootstrap_replicates: 10000
+  bootstrap_seed: 20260807
+  report_effective_denominator_for_each_metric: true
+  report_overall_language_and_scenario_slices: true
+  challenge:
+    RIR: response_started_divided_by_response_required_adaptive_anchors
+    RCR: realized_challenges_divided_by_planned_adaptive_challenges
+    CFD: mean_realized_challenge_score
+    AdaptiveFD: RCR_times_CFD
+    trigger_timeout_rate: trigger_timeouts_divided_by_planned_adaptive_challenges
+  ordinary_turn:
+    eligible_turn_requires: [play_audio, semantic_turn_end, response_required, valid_mfa_word_boundaries, input_rtf_at_most_1.25]
+    ESR: assistant_onset_before_mfa_final_user_word_divided_by_eligible_turns
+    overlap_before_user_end_rate: any_assistant_speech_overlap_with_mfa_user_interval
+    carry_in_overlap_rate: assistant_speech_active_at_native_input_start
+    early_start_lead_time: mfa_final_user_word_end_minus_assistant_onset
+  memory:
+    primary: [normalized_exact_match, token_f1, updated_value_accuracy, irrelevant_memory_contamination]
+    secondary: [exact_match, semantic_similarity, old_value_retention]
+    response_rate: answered_questions_divided_by_all_questions
+    answer_accuracy_given_response: score_only_nonempty_attributed_answers
+    no_response_rate: no_response_divided_by_all_questions
+    contamination_must_report_response_rate: true
+    unavailable_metric_policy: null_with_status_reason
+  aggregation:
+    do_not_pool_questions_as_independent_replicates: true
+    report_sample_count_and_question_count: true
+    report_runtime_failures_separately: true
+
+normalization:
+  unicode_normalization: NFKC
+  case_folding: true
+  punctuation_policy: remove_for_normalized_exact_match
+  whitespace_policy: collapse_and_trim
+  chinese_tokenization: character
+  english_tokenization: whitespace_word
+  normalization_version: "1.0"
+
+model_admission:
+  main_evaluation_table_requires:
+    streaming_audio_input: true
+    streaming_audio_output: true
+    simultaneous_send_receive: true
+    persistent_session: true
+    same_session_audio_qa: true
+    assistant_audio_capture: true
+    raw_event_capture: true
+    interruption_support: true
+    backchannel_support: true
+    shared_controller_vad_timing: true
+    independent_qa_answer_audio: true
+  explicit_native_turn_end:
+    required: false
+    local_boundary_emulation_allowed: true
+    session_reset_on_boundary_forbidden: true
+  model_vad:
+    may_control_generation: true
+    may_define_paper_speaking_metric: false
+  offline_only_models:
+    allowed_in_main_evaluation_table: false
+    report_in_separate_memory_baseline_table: true
+  exploratory_or_incomplete_models:
+    allowed_in_main_evaluation_table: false
+
+failure_handling:
+  policy: record_and_continue
+  terminal_statuses: [success, behavioral_no_response, protocol_invalid, runtime_failure, input_clock_invalid, asr_failure]
+  infrastructure_retry:
+    enabled: true
+    max_attempts: 2
+    retry_only: [connection_failure, server_start_failure, transport_timeout]
+    fresh_session_required: true
+    same_protocol_and_model_revision_required: true
+    report_attempt_count: true
+  behavioral_no_response_is_not_retried: true
+  failed_sample_is_not_counted_as_success: true
+  completed_marker_requires_ok_true: true
+  partial_artifacts_must_be_preserved: true
+
+artifacts:
+  required_per_sample:
+    - complete.json
+    - runtime_events.jsonl
+    - raw_model_events.jsonl
+    - streaming_vad.jsonl
+    - offline_vad_segments.json
+    - assistant_raw_track.wav
+    - assistant_resampled_track.wav
+    - user_sent_track.wav
+    - duplex_mix.wav
+    - qa_windows.json
+    - raw_predictions.json
+    - normalized_predictions.json
+    - sample_metrics.json
+    - run_metadata.json
+  required_run_metadata:
+    - protocol_hash
+    - manifest_hash
+    - vad_config_hash
+    - metrics_config_hash
+    - model_profile_hash
+    - checkpoint_hash
+    - environment_snapshot
+    - git_revision
+    - gpu_assignment
+    - gpu_isolation_status
+
+reporting:
+  primary_table: successful_evaluation_samples_only_with_failure_rate_side_column
+  failed_samples_must_be_reported: true
+  no_response_must_be_reported: true
+  report_model_native_protocol_differences: true
+  report_prompt_transport_differences: true
+  report_dev_and_test_separately: true
+  test_set_may_be_used_for_threshold_tuning: false
+  test_set_may_be_used_for_prompt_tuning: false
+  test_set_may_be_used_for_retry_policy_tuning: false
+  calibration_split_must_be_frozen_before_dev_test: true
+
+reproducibility:
+  random_seed: 20260807
+  deterministic_decoding_when_supported: true
+  save_command_lines: true
+  save_environment_versions: true
+  save_checkpoint_hashes: true
+  save_input_and_output_artifact_hashes: true
+  gpu_isolation_required: true
+  clean_output_root_required_for_final_run: true

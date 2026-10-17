@@ -1,0 +1,14 @@
+backend: energy
+sample_rate: 16000
+onset_threshold: 0.015
+offset_threshold: 0.009
+min_speech_ms: 160
+min_silence_ms: 240
+speech_pad_ms: 80
+chunk_size: 320
+lookback_ms: 100
+hangover_ms: 240
+model_name: unified_energy_vad
+model_version: "1.0"
+model_hash: builtin-energy-v1
+offline_backend_preference: silero

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "duplexledger"
+version = "1.0.0"
+description = "DuplexLedger full-duplex memory benchmark and evaluation toolkit"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24",
+  "PyYAML>=6",
+  "soundfile>=0.12",
+  "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+validation = ["jsonschema>=4"]
+test = ["pytest>=7"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "construction/tests", "evaluation/tests"]
+pythonpath = ["."]

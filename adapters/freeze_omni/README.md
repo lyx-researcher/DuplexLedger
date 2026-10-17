@@ -1,0 +1,5 @@
+# Freeze-Omni DuplexLedger bridge status
+
+The released worker keeps one Socket.IO session for context, challenges, and all audio QA. It sends `recording-started` exactly once because the inspected server resets `generate_outputs` in that handler; sending it per event would erase conversational memory. For response-required semantic endpoints it emits `recording-stopped`, while pause fragments, backchannels, and side-talk use local boundaries only. Native VAD starts and accepted endpoints emit `stop_tts`, so queued but unheard audio is removed from the controller playback timeline. If a QA response reaches the frozen answer timeout, `cancel-response` stops generation without resetting the persistent session. Decoded 24 kHz output is returned to the controller-side shared VAD and dynamic QA windowing.
+
+Implementation is complete but remains excluded from frozen paper tables until GPU calibration and manual attribution audit pass. Freeze-Omni answers require an external ASR command because its server exposes assistant audio but no answer text stream.

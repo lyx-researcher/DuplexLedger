@@ -1,0 +1,360 @@
+diff --git a/bin/server.py b/bin/server.py
+index 533b5fd..c73b6b7 100644
+--- a/bin/server.py
++++ b/bin/server.py
+@@ -12,6 +12,7 @@ import time
+ import torchaudio
+ import datetime
+ import builtins
++import traceback
+ 
+ import numpy as np
+ 
+@@ -69,6 +70,8 @@ app = Flask(__name__, template_folder='../web/resources')
+ socketio = SocketIO(app)
+ # init connected users
+ connected_users = {}
++connected_users_lock = threading.RLock()
++closing_users = set()
+ 
+ def decoder(cur_hidden_state, cur_text, outputs, connected_users, sid, generate_num, last_text, is_last_chunk=False):
+     """
+@@ -123,6 +126,22 @@ def decoder(cur_hidden_state, cur_text, outputs, connected_users, sid, generate_
+     return generate_num
+ 
+ def generate(outputs, sid):
++    """Run generation while guaranteeing that session state is released."""
++    user = connected_users.get(sid)
++    if user is None:
++        print(f'Skip generation for missing user {sid}')
++        return
++    params = user[1]
++    params.is_generate = True
++    try:
++        _generate(outputs, sid)
++    except Exception:
++        print(f'Generation failed for user {sid}:\n{traceback.format_exc()}')
++    finally:
++        params.is_generate = False
++
++
++def _generate(outputs, sid):
+     """
+     Generates speech dialogue output based on the current state and user session ID.
+ 
+@@ -134,8 +153,6 @@ def generate(outputs, sid):
+     - None
+     """
+     # Stage3: start speak
+-    connected_users[sid][1].is_generate = True
+-
+     outputs = connected_users[sid][1].pipeline_obj.pipeline_proc.speech_dialogue(None, **outputs)
+     connected_users[sid][1].generate_outputs = deepcopy(outputs)
+ 
+@@ -198,8 +215,6 @@ def generate(outputs, sid):
+                                    last_text, 
+                                    is_last_chunk=True)
+             cur_text = ""
+-    connected_users[sid][1].is_generate = False
+-
+ def llm_prefill(data, outputs, sid, is_first_pack=False):
+     """
+     Prefills the LLM of speech dialogue system using speech.
+@@ -288,44 +303,91 @@ def send_pcm(sid):
+                     send_dict['status'] = 'cl'
+                 send_dict['feature'] = res['feature_last_chunk'][i]
+                 outputs = llm_prefill(send_dict, outputs, sid, is_first_pack=True)
++                connected_users[sid][1].last_listen_outputs = deepcopy(outputs)
+             send_dict['status'] = 'cl'
+             send_dict['feature'] = res['feature']
+             outputs = llm_prefill(send_dict, outputs, sid)
++            connected_users[sid][1].last_listen_outputs = deepcopy(outputs)
+ 
+         elif res['status'] == 'cl' or res['status'] == 'el':
+             send_dict = {}
+             send_dict['status'] = res['status']
+             send_dict['feature'] = res['feature']
+             outputs = llm_prefill(send_dict, outputs, sid)
++            connected_users[sid][1].last_listen_outputs = deepcopy(outputs)
+ 
+ def disconnect_user(sid):
+     if sid in connected_users:
+         print(f"Disconnecting user {sid} due to time out")
+-        socketio.emit('out_time', to=sid) 
+-        connected_users[sid][0].cancel()
+-        connected_users[sid][1].interrupt()
+-        connected_users[sid][1].stop_pcm = True
+-        connected_users[sid][1].release()
+-        time.sleep(3)
+-        del connected_users[sid]
++        socketio.emit('out_time', to=sid)
++        socketio.server.disconnect(sid, namespace='/')
++
++
++def cleanup_user(sid):
++    """Release one session after all model threads stop using pooled objects."""
++    with connected_users_lock:
++        if sid not in connected_users or sid in closing_users:
++            return
++        closing_users.add(sid)
++        user = connected_users[sid]
++
++    timer, params = user[:2]
++    pcm_thread = user[2] if len(user) > 2 else None
++    timer.cancel()
++    shutdown_ok = params.shutdown()
++    if pcm_thread is not None and pcm_thread is not threading.current_thread():
++        pcm_thread.join(timeout=120.0)
++    pcm_stopped = pcm_thread is None or not pcm_thread.is_alive()
++
++    if shutdown_ok and pcm_stopped:
++        params.release()
++        with connected_users_lock:
++            if connected_users.get(sid) is user:
++                del connected_users[sid]
++            closing_users.discard(sid)
++        print(f'User {sid} resources released')
++    else:
++        with connected_users_lock:
++            closing_users.discard(sid)
++        print(
++            f'User {sid} cleanup failed: '
++            f'generation_stopped={shutdown_ok} pcm_stopped={pcm_stopped}'
++        )
+ 
+ @app.route('/')
+ def index():
+     return render_template('demo.html')
+ 
++
++@app.route('/healthz')
++def healthz():
++    with connected_users_lock:
++        active_users = len(connected_users)
++        closing = len(closing_users)
++    return {
++        'status': 'ready' if active_users < MAX_USERS else 'busy',
++        'active_users': active_users,
++        'closing_users': closing,
++        'max_users': MAX_USERS,
++    }
++
+ @socketio.on('connect')
+ def handle_connect():
+-    if len(connected_users) >= MAX_USERS:
+-        print('Too many users connected, disconnecting new user')
+-        emit('too_many_users')
+-        return
+-
+-    sid = request.sid
+-    connected_users[sid] = []
+-    connected_users[sid].append(Timer(TIMEOUT, disconnect_user, [sid]))
+-    connected_users[sid].append(GlobalParams(tts_pool, pipeline_pool))
+-    connected_users[sid][0].start()
++    with connected_users_lock:
++        if len(connected_users) >= MAX_USERS:
++            print('Too many users connected, rejecting new user')
++            emit('too_many_users')
++            return False
++
++        sid = request.sid
++        connected_users[sid] = [
++            Timer(TIMEOUT, disconnect_user, [sid]),
++            GlobalParams(tts_pool, pipeline_pool),
++            None,
++        ]
++        connected_users[sid][0].start()
+     pcm_thread = threading.Thread(target=send_pcm, args=(sid,))
++    connected_users[sid][2] = pcm_thread
+     pcm_thread.start()
+     tts_pool.print_info()
+     pipeline_pool.print_info()
+@@ -334,13 +396,7 @@ def handle_connect():
+ @socketio.on('disconnect')
+ def handle_disconnect():
+     sid = request.sid
+-    if sid in connected_users:
+-        connected_users[sid][0].cancel()
+-        connected_users[sid][1].interrupt()
+-        connected_users[sid][1].stop_pcm = True
+-        connected_users[sid][1].release()
+-        time.sleep(3)
+-        del connected_users[sid]
++    cleanup_user(sid)
+     tts_pool.print_info()
+     pipeline_pool.print_info()
+     print(f'User {sid} disconnected')
+@@ -367,9 +423,22 @@ def handle_recording_stopped():
+         connected_users[sid][0].cancel()
+         connected_users[sid][0] = Timer(TIMEOUT, disconnect_user, [sid])
+         connected_users[sid][0].start()
+-        connected_users[sid][1].interrupt()
+-        socketio.emit('stop_tts', to=sid)
+-        connected_users[sid][1].reset()
++        if os.environ.get('FREEZE_OMNI_FORCE_GENERATE_ON_STOP', '0') == '1':
++            outputs = connected_users[sid][1].last_listen_outputs
++            if outputs is not None:
++                outputs = deepcopy(outputs)
++                outputs['stat'] = 'ss'
++                connected_users[sid][1].interrupt()
++                connected_users[sid][1].wakeup_and_vad.in_dialog = False
++                print('Recording stopped: force endpoint generation')
++                generate_thread = threading.Thread(target=generate, args=(outputs, sid))
++                generate_thread.start()
++            else:
++                print('Recording stopped: no listen outputs to force generation')
++        else:
++            connected_users[sid][1].interrupt()
++            socketio.emit('stop_tts', to=sid)
++            connected_users[sid][1].reset()
+     else:
+         disconnect()
+     print('Recording stopped')
+@@ -416,4 +485,10 @@ if __name__ == "__main__":
+     key_file = "web/resources/key.pem"
+     if not os.path.exists(cert_file) or not os.path.exists(key_file):
+         generate_self_signed_cert(cert_file, key_file)
+-    socketio.run(app, host=configs.ip, port=configs.port, ssl_context=(cert_file, key_file))
++    socketio.run(
++        app,
++        host=configs.ip,
++        port=configs.port,
++        ssl_context=(cert_file, key_file),
++        allow_unsafe_werkzeug=True,
++    )
+diff --git a/models/audioLLM.py b/models/audioLLM.py
+index 40a4f25..a6f838e 100644
+--- a/models/audioLLM.py
++++ b/models/audioLLM.py
+@@ -361,12 +361,15 @@ class AudioLLM(torch.nn.Module):
+             output = output / temperature
+ 
+         probs = torch.nn.functional.softmax(output, dim=-1)
++        probs = torch.nan_to_num(probs, nan=0.0, posinf=0.0, neginf=0.0).clamp_min(0.0)
+ 
+         # top_k
+         if top_k > 0:
+             top_k_probs, top_k_indices = torch.topk(probs, top_k)
+             probs = torch.zeros_like(probs).scatter_(0, top_k_indices, top_k_probs)
+-            probs = probs / probs.sum()
++            denom = probs.sum()
++            if torch.isfinite(denom) and denom > 0:
++                probs = probs / denom
+ 
+         # top_p
+         if top_p > 0.0:
+@@ -379,7 +382,16 @@ class AudioLLM(torch.nn.Module):
+ 
+             indices_to_remove = sorted_indices[sorted_indices_to_remove]
+             probs[indices_to_remove] = 0
+-            probs = probs / probs.sum()
++            denom = probs.sum()
++            if torch.isfinite(denom) and denom > 0:
++                probs = probs / denom
++
++        denom = probs.sum()
++        if not torch.isfinite(denom) or denom <= 0:
++            safe_output = torch.nan_to_num(output.float(), nan=-float("inf"), posinf=1e4, neginf=-1e4)
++            token_index = torch.argmax(safe_output.reshape(-1), dim=-1).reshape(1)
++            return token_index.unsqueeze(0)
++        probs = probs / denom
+ 
+         token_index = torch.multinomial(probs, 1)
+         return token_index.unsqueeze(0)
+@@ -412,7 +424,8 @@ class AudioLLM(torch.nn.Module):
+         if stat == 'sl' or stat == 'cl':
+             state_logits = self.predictor_head(
+                         outputs['last_hidden_state'])[0, :]
+-            prob = F.softmax(state_logits[:, :-1])
++            prob = F.softmax(state_logits[:, :-1], dim=-1)
++            prob = torch.nan_to_num(prob, nan=0.0, posinf=0.0, neginf=0.0)
+             state_prob = prob[-1].clone()
+             state_1 = state_prob[1]
+             state_2 = state_prob[2]
+diff --git a/models/decoder/decoder.py b/models/decoder/decoder.py
+index fd4a868..141dc86 100644
+--- a/models/decoder/decoder.py
++++ b/models/decoder/decoder.py
+@@ -352,10 +352,16 @@ class LLM2TTSCodecAR(torch.nn.Module):
+ 
+             # top k sampling
+             output = logits.squeeze(0).squeeze(0)
++            output = torch.nan_to_num(output.float(), nan=0.0, posinf=1e4, neginf=-1e4)
+             probs = torch.nn.functional.softmax(output, dim=-1)
+             top_k_probs, top_k_indices = torch.topk(probs, top_k)
+             probs = torch.zeros_like(probs).scatter_(0, top_k_indices, top_k_probs)
+-            probs = probs / probs.sum()
++            prob_sum = probs.sum()
++            if not torch.isfinite(prob_sum) or prob_sum <= 0:
++                probs.zero_()
++                probs[torch.argmax(output)] = 1.0
++            else:
++                probs = probs / prob_sum
+             next_token_id = torch.multinomial(probs, 1).unsqueeze(0)
+ 
+             generated_tokens = torch.cat([generated_tokens, next_token_id], dim=-1)
+diff --git a/web/parms.py b/web/parms.py
+index e0d4e91..f5dff6c 100644
+--- a/web/parms.py
++++ b/web/parms.py
+@@ -59,6 +59,7 @@ class GlobalParams:
+         self.is_generate = False
+         self.wakeup_and_vad.in_dialog = False
+         self.generate_outputs = deepcopy(self.system_role)
++        self.last_listen_outputs = None
+         self.whole_text = ""
+ 
+         self.tts_over = False
+@@ -84,6 +85,25 @@ class GlobalParams:
+                         self.tts_over_time += 1
+                         break
+                 break
++
++    def shutdown(self, timeout_s=120.0):
++        """Stop background work without waiting for a client to drain TTS."""
++        self.stop_pcm = True
++        self.stop_tts = True
++        self.stop_generate = True
++        self.tts_over = True
++        self.pcm_fifo_queue.clear()
++
++        deadline = time.monotonic() + timeout_s
++        while self.is_generate and time.monotonic() < deadline:
++            # The normal interrupt path waits for the client to consume this
++            # queue. There is no consumer after a Socket.IO disconnect.
++            self.tts_data.clear()
++            time.sleep(0.01)
++
++        self.tts_data.clear()
++        self.whole_text = ""
++        return not self.is_generate
+     
+     def release(self):
+         self.tts_pool.release(self.tts_obj)
+diff --git a/web/vad.py b/web/vad.py
+index 36bc38d..8195a7c 100644
+--- a/web/vad.py
++++ b/web/vad.py
+@@ -1,4 +1,5 @@
+ import json
++import os
+ import torch
+ import threading
+ import queue
+@@ -33,11 +34,14 @@ class VAD:
+     def load_vad(self):
+         self.vad_model = load_silero_vad()
+         self.vad_model.eval()
++        threshold = float(os.environ.get("FREEZE_OMNI_VAD_THRESHOLD", "0.8"))
++        min_silence_ms = int(os.environ.get("FREEZE_OMNI_VAD_MIN_SILENCE_MS", "2000"))
++        print(f"VAD config: threshold={threshold}, min_silence_duration_ms={min_silence_ms}")
+         # generate vad itertator
+         self.vad_iterator = VADIterator(self.vad_model, 
+-                                        threshold=0.8, 
++                                        threshold=threshold, 
+                                         sampling_rate=16000, 
+-                                        min_silence_duration_ms=2000, 
++                                        min_silence_duration_ms=min_silence_ms, 
+                                         speech_pad_ms=30)
+         self.vad_iterator.reset_states()
+ 

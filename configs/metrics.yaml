@@ -1,0 +1,12 @@
+adaptive_fd:
+  formula: RCR * CFD
+  report_components: [RIR, RCR, CFD, AdaptiveFD]
+interruption:
+  stop_latency_success_ms: 800
+backchannel:
+  continuation_grace_ms: 1200
+pause:
+  premature_response_tolerance_ms: 100
+memory:
+  report: [exact_match, normalized_exact_match, token_f1, response_rate, no_response_rate, scorable_answer_rate, answer_accuracy_given_response, asr_failure_count, semantic_similarity, asr_derived_answer_accuracy, old_value_retention, updated_value_accuracy, irrelevant_memory_contamination]
+  unavailable_policy: null_with_status_reason

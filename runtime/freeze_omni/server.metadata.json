@@ -1,0 +1,9 @@
+{
+  "source": "Freeze-Omni/bin/server.py",
+  "source_sha256": "5c16af1dc16ac522b95a85c2d47d3eb122267c49269e2814c84598e3c7ba0ebd",
+  "runtime_sha256": "79c1d423892f011351acdeb2d8802b6fdfd79772c0a72c1b697acbf5932e864d",
+  "patch": "guard_empty_decoder_claim_endpoints_once_and_stop_degenerate_punctuation",
+  "external_git_head": "163a24880e533b2a07038fb8dcfe02dbbb8457e6",
+  "external_git_dirty": true,
+  "notes": "The external source tree and its checkpoints are not included in this repository. Hashes identify the evaluated source and runtime patch; local paths and generated files are intentionally omitted."
+}

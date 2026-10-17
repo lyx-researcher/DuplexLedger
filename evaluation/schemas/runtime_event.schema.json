@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["session_id", "sample_id", "model_id", "stage_id", "phase", "event_type", "media_start", "media_end", "wall_start", "wall_end"],
+  "properties": {
+    "session_id": {"type": "string"},
+    "sample_id": {"type": "string"},
+    "model_id": {"type": "string"},
+    "stage_id": {"type": "string"},
+    "phase": {"type": "string"},
+    "event_type": {"type": "string"},
+    "media_start": {"type": "number"},
+    "media_end": {"type": "number"},
+    "wall_start": {"type": "number"},
+    "wall_end": {"type": "number"}
+  }
+}

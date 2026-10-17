@@ -1,0 +1,8 @@
+environment_prefix: ${CONDA_ROOT}/envs/mfa
+python: ${CONDA_ROOT}/envs/mfa/bin/python
+construction_source: ${CONSTRUCTION_SOURCE_ROOT}
+release_source: ${RELEASE_SOURCE_ROOT}
+event_padding_ms: 120
+boundary_source_priority:
+  - mfa_local_timestamp
+  - source_planned_window

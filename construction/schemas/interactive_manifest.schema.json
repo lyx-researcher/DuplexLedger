@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://duplexledger.local/schemas/interactive-manifest-release.json",
+  "type": "object",
+  "required": ["protocol", "sample_id", "language", "scenario", "split", "session_policy", "stages", "qa_policy"],
+  "properties": {
+    "protocol": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"const": "DuplexLedger"}, "version": {"type": "string"}}
+    },
+    "sample_id": {"type": "string", "minLength": 1},
+    "language": {"enum": ["chinese", "english"]},
+    "scenario": {"enum": ["user_interruption", "user_backchannel", "pause_handling", "talking_to_other"]},
+    "split": {"type": "string"},
+    "session_policy": {
+      "type": "object",
+      "required": ["persistent_session", "reset_between_context_and_qa", "reset_between_qa_items"]
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["stage_id", "action", "phase"],
+        "properties": {
+          "action": {
+            "enum": ["play_audio", "end_user_event", "wait_for_assistant_state", "inject_interruption", "inject_backchannel", "wait", "play_side_talk", "wait_for_assistant_silence", "run_same_session_memory_qa"]
+          },
+          "audio_path": {"type": "string", "not": {"pattern": "^/"}}
+        }
+      }
+    },
+    "qa_policy": {
+      "type": "object",
+      "required": ["same_session", "input_modality", "dynamic_answer_window"]
+    }
+  }
+}

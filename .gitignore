@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local data and runtime outputs
+data/
+outputs/
+runs/
+logs/
+*.log
+*.pid
+*.jsonl
+
+# Model artifacts and credentials
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.onnx
+*.key
+*.pem
+.env
+
+# Local source trees and temporary files
+.DS_Store
+*.swp
+*.tmp
