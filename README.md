@@ -67,10 +67,18 @@ The full five-model evaluation requires the corresponding external environments,
 
 ## Citation
 
-Please cite the paper:
+If you use DuplexLedger in your research, please cite [our paper](https://arxiv.org/abs/2610.27581).
 
-```text
-DuplexLedger: Benchmarking Transactional Memory in Full-Duplex Speech Agents.
+```bibtex
+@misc{li2026duplexledgerbenchmarkingtransactionalmemory,
+  title         = {DuplexLedger: Benchmarking Transactional Memory in Full-Duplex Speech Agents},
+  author        = {Yuxuan Li and Xiangchen Guan and Kunrong Li and Jin Wang and Kaiwen Luo and Yang Xiao and Yufei Guo and Zhisheng Chen and Liang Lin and Kun Wang},
+  year          = {2026},
+  eprint        = {2610.27581},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  url           = {https://arxiv.org/abs/2610.27581}
+}
 ```
 
 ## License
